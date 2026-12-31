@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW"><head><meta charset="utf-8"><title>電影欣賞報名查詢</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nosnippet">
+<style>
+:root{color-scheme:light}*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:#f4f1ea;color:#1d2230;font:16px/1.6 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+header{background:#12151d;color:#f3d58e;padding:18px 20px}h1{margin:0;font-size:24px;line-height:1.3}header p{margin:2px 0 0;color:#b5ac9a;font-size:14px}
+main,header>div{max-width:960px;margin:auto}main{padding:18px}
+input,select,button{font:inherit;min-height:46px;border-radius:10px;border:1px solid #c9c0ad;padding:0 12px;background:#fff;color:inherit;width:100%}
+button{background:#1d2230;border-color:#1d2230;color:#fff;font-weight:700;cursor:pointer}button:disabled{opacity:.55}
+button.ghost{background:#fff;color:#1d2230}
+:focus-visible{outline:3px solid #1d5fd0;outline-offset:2px}label{font-weight:700;display:block}
+#login{max-width:380px;display:grid;gap:12px}#err{color:#b3261e;font-weight:700;margin:0}
+.sum{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;text-align:center;margin-bottom:14px}
+.sum div{background:#fff;border-radius:12px;padding:10px 4px;font-size:13px;color:#5b5446}
+.sum b{display:block;font-size:26px;line-height:1.25;color:#1d2230}.sum .hl b{color:#b3261e}
+.bar{display:grid;grid-template-columns:2fr 1fr 1fr auto auto;gap:8px;margin-bottom:8px}.bar button{width:auto;padding:0 16px}
+@media(max-width:720px){.sum{grid-template-columns:repeat(3,minmax(0,1fr))}.bar{grid-template-columns:repeat(2,minmax(0,1fr))}.bar>:first-child{grid-column:1/-1}.bar button{width:100%}}
+ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+li{background:#fff;border-radius:12px;padding:12px 14px;overflow-wrap:anywhere;border-left:5px solid #2e7d4f}
+li.wait{border-left-color:#d08a12}li.off{border-left-color:#aaa;opacity:.7}
+.top{display:flex;justify-content:space-between;gap:10px;align-items:center}.top strong{font-size:19px}
+.tag{font-size:13px;font-weight:700;border-radius:999px;padding:1px 10px;background:#e8efe9;color:#2e7d4f;flex:none}
+li.wait .tag{background:#fdf0d8;color:#9a6200}li.off .tag{background:#eee;color:#666}
+li p{margin:2px 0}.warn{color:#b3261e;font-weight:700}.s{color:#6b6354;font-size:14px}a{color:#1550b5;font-weight:700}
+.ck{display:flex;align-items:center;gap:8px;margin-top:8px}.ck button{width:auto;min-height:40px;padding:0 16px}
+.ck button.on{background:#2e7d4f;border-color:#2e7d4f}
+#cnt{color:#5b5446;font-size:14px;margin:6px 0 10px}
+#print{display:none}
+@media print{body{background:#fff;font-size:12pt}header,main{display:none}#print{display:block}
+#print h2{font-size:16pt;margin:0 0 4px}#print p{margin:0 0 8px}
+#print table{width:100%;border-collapse:collapse}#print th,#print td{border:1px solid #555;padding:5px 6px;text-align:left;font-size:11pt}
+#print td.sig{width:22%}}
+</style></head><body>
+<header><div><h1>電影欣賞報名查詢</h1><p>三二讀書會 1 月例會《野馬九號》・1/19（二）文心秀泰 7 樓 3 廳</p></div></header>
+<main>
+<form id="login"><label for="pw">查詢密碼</label><input id="pw" type="password" autocomplete="current-password"><button id="go">查詢</button><p id="err" role="alert"></p></form>
+<section id="app" hidden>
+<div class="sum">
+<div><b id="n1">0</b>已報名人數</div><div class="hl"><b id="n2">0</b>剩餘座位</div><div><b id="n3">0</b>候補人數</div>
+<div><b id="n4">0</b>應收費用</div><div><b id="n5">0</b>已報到人數</div><div><b id="n6">0</b>報名筆數</div></div>
+<div class="bar"><input id="q" type="search" placeholder="搜尋姓名、同行者、電話、介紹人" aria-label="搜尋">
+<select id="fw" aria-label="身分"><option value="">全部身分</option><option>讀書會會友</option><option>社友・寶眷</option><option>來賓</option></select>
+<select id="fs" aria-label="狀態"><option value="">報名＋候補</option><option>報名</option><option>候補</option><option>取消</option><option value="*">全部（含取消）</option></select>
+<button id="re" type="button">重新整理</button><button id="pr" type="button" class="ghost">列印簽到表</button></div>
+<p id="cnt" role="status"></p><ul id="list"></ul></section>
+</main>
+<div id="print"></div>
+<script>
+// 部署 Apps Script 後，把「網頁應用程式」/exec 結尾的網址貼在這裡（與報名頁相同）
+const API = 'https://script.google.com/macros/s/AKfycbxmja8Vs6cVri5esIqMlgoRLuDJ-ueJZqY-N36gijjmlj5168juqPsTxhu5XHyYI5VAyA/exec';
+const $ = i => document.getElementById(i);
+let rows = [], info = null, pass = '';
+function call(action, data) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 40000);
+  return fetch(API, { method: 'POST', body: JSON.stringify({ action, data }), signal: c.signal })
+    .then(r => r.json()).then(j => { if (!j.ok) throw Error('伺服器錯誤'); return j.result; }).finally(() => clearTimeout(t));
+}
+const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+const money = n => n ? n.toLocaleString() : '0';
+
+function view() {
+  const k = $('q').value.trim().toLowerCase(), kd = k.replace(/\D/g, ''), fs = $('fs').value;
+  return rows.filter(o => (!$('fw').value || o.who === $('fw').value)
+    && (fs === '*' || (fs ? o.status === fs : o.status !== '取消'))
+    && (!k || [o.name, o.comp, o.ref, o.memo, o.note].join(' ').toLowerCase().includes(k)
+        || (kd.length > 2 && o.tel.replace(/\D/g, '').includes(kd))));
+}
+function draw() {
+  const act = rows.filter(o => o.status === '報名'), r = view();
+  const sum = (a, f) => a.reduce((s, o) => s + f(o), 0);
+  $('n1').textContent = sum(act, o => o.people) + ' / ' + info.cap;
+  $('n2').textContent = info.cap - sum(act, o => o.people);
+  $('n3').textContent = sum(rows, o => o.status === '候補' ? o.people : 0);
+  $('n4').textContent = money(sum(act, o => o.fee));
+  $('n5').textContent = sum(act, o => o.check ? o.people : 0);
+  $('n6').textContent = act.length;
+  $('cnt').textContent = r.length ? '顯示 ' + r.length + ' 筆，' + sum(r, o => o.people) + ' 人，最新報名在最上面' : rows.length ? '沒有符合條件的資料' : '目前還沒有報名資料';
+  $('list').replaceChildren(...r.map(o => {
+    const li = el('li', o.status === '候補' ? 'wait' : o.status === '取消' ? 'off' : '');
+    const t = el('div', 'top'); t.append(el('strong', '', o.name + '　' + o.people + ' 位'), el('span', 'tag', o.status));
+    li.append(t, el('p', '', [o.who, o.ref && (o.who === '來賓' ? '介紹人 ' : '同行會友 ') + o.ref].filter(Boolean).join('・')));
+    if (o.comp) li.append(el('p', '', '同行者：' + o.comp));
+    li.append(el('p', '', '應繳：' + (o.status === '報名' ? (o.fee ? money(o.fee) + ' 元' : '免費') : o.status === '候補' ? '候補中，轉為報名後計費' : '—')));
+    if (o.tel) { const a = el('a', '', '電話 ' + o.tel); a.href = 'tel:' + o.tel.replace(/[^0-9+]/g, ''); li.append(a); }
+    if (o.memo) li.append(el('p', '', '備註：' + o.memo));
+    if (o.note) li.append(el('p', '', '聯繫紀錄：' + o.note));
+    if (o.warn) li.append(el('p', 'warn', '⚠ ' + o.warn));
+    li.append(el('p', 's', o.time + (o.status === '取消' ? ' 取消' : ' 報名')));
+    if (o.status === '報名') {
+      const ck = el('div', 'ck'), b = el('button', o.check ? 'on' : '', o.check ? '✓ 已報到' : '報到');
+      b.type = 'button';
+      b.onclick = () => { b.disabled = true; call('checkin', { pass, rid: o.rid, value: !o.check })
+        .then(x => { if (x.error) throw Error(x.error); o.check = x.check; draw(); })
+        .catch(e => { alert(e.message || '更新失敗，請再試一次'); b.disabled = false; }); };
+      ck.append(b); li.append(ck);
+    }
+    if (o.status === '候補') {
+      const ck = el('div', 'ck'), b = el('button', '', '轉為報名');
+      b.type = 'button';
+      b.onclick = () => { if (!confirm(o.name + '（' + o.people + ' 位）轉為正式報名？\n請記得通知對方。')) return;
+        b.disabled = true; call('promote', { pass, rid: o.rid })
+        .then(x => { if (x.error) throw Error(x.error); o.status = '報名'; o.fee = x.fee; draw(); })
+        .catch(e => { alert(e.message || '更新失敗，請再試一次'); b.disabled = false; }); };
+      ck.append(b); li.append(ck);
+    }
+    return li;
+  }));
+}
+function load(btn) {
+  const t = btn.textContent; btn.disabled = true; btn.textContent = '讀取中…';
+  call('admin', { pass }).then(d => {
+    if (d.error) { $('app').hidden = true; $('login').hidden = false; $('err').textContent = d.error; return; }
+    rows = d.rows; info = d.info; $('err').textContent = ''; $('pw').value = '';
+    $('login').hidden = true; $('app').hidden = false; draw();
+  }).catch(() => { $('err').textContent = '讀取失敗，請稍後再試。'; $('cnt').textContent = '讀取失敗，請稍後再試。'; })
+    .finally(() => { btn.disabled = false; btn.textContent = t; });
+}
+function printSheet() {
+  const a = rows.filter(o => o.status === '報名').sort((x, y) => x.name.localeCompare(y.name, 'zh-Hant-TW-u-co-stroke'));
+  const p = $('print'); p.replaceChildren();
+  p.append(el('h2', '', '三二讀書會 1 月例會《野馬九號》簽到表'),
+    el('p', '', '1/19（二）台中文心秀泰影城 7 樓 3 廳｜共 ' + a.length + ' 筆、' + a.reduce((s, o) => s + o.people, 0) + ' 人'));
+  const tb = el('table'), h = el('tr');
+  ['#', '姓名', '身分', '人數', '同行者', '應繳', '簽到'].forEach(x => h.append(el('th', '', x)));
+  tb.append(h);
+  a.forEach((o, i) => { const tr = el('tr');
+    [i + 1, o.name, o.who, o.people, o.comp, o.fee ? money(o.fee) : '免費', ''].forEach((x, j) => tr.append(el('td', j === 6 ? 'sig' : '', String(x))));
+    tb.append(tr); });
+  p.append(tb); window.print();
+}
+$('login').addEventListener('submit', e => { e.preventDefault(); pass = $('pw').value; if (pass) load($('go')); });
+$('re').addEventListener('click', () => load($('re')));
+$('pr').addEventListener('click', printSheet);
+for (const i of ['q', 'fw', 'fs']) $(i).addEventListener('input', draw);
+</script></body></html>
